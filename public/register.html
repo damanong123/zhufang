@@ -25,7 +25,8 @@
             </div>
             <div class="form-group">
                 <label for="phone">联系电话</label>
-                <input type="tel" id="phone" name="phone" placeholder="请输入联系电话">
+                <input type="text" id="phone" name="phone" placeholder="请输入联系电话" oninput="validatePhone(this)">
+                <p class="hint" id="phoneHint">请输入11位数字的手机号码</p>
             </div>
             <button type="submit" class="btn btn-primary btn-block">注册</button>
         </form>
@@ -36,6 +37,36 @@
 
     <script src="js/common.js"></script>
     <script>
+        function validatePhone(input) {
+            const value = input.value;
+            const phoneHint = document.getElementById('phoneHint');
+            
+            if (value === '') {
+                phoneHint.textContent = '请输入11位数字的手机号码';
+                phoneHint.style.color = '#666';
+                input.style.borderColor = '#e0e0e0';
+                return;
+            }
+            
+            if (!/^\d*$/.test(value)) {
+                input.value = value.replace(/[^\d]/g, '');
+                phoneHint.textContent = '手机号只能输入数字';
+                phoneHint.style.color = '#dc3545';
+                input.style.borderColor = '#dc3545';
+                return;
+            }
+            
+            if (value.length !== 11) {
+                phoneHint.textContent = '请输入11位数字的手机号码';
+                phoneHint.style.color = '#ffc107';
+                input.style.borderColor = '#e0e0e0';
+            } else {
+                phoneHint.textContent = '✓ 手机号格式正确';
+                phoneHint.style.color = '#28a745';
+                input.style.borderColor = '#28a745';
+            }
+        }
+
         document.getElementById('registerForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             
@@ -46,6 +77,11 @@
             
             if (password !== confirmPassword) {
                 showMessage('两次输入的密码不一致', 'error');
+                return;
+            }
+            
+            if (phone && !/^\d{11}$/.test(phone)) {
+                showMessage('请输入11位数字的手机号码', 'error');
                 return;
             }
             
