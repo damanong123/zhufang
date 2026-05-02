@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>租房系统 - 发布房源</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏠 租房系统</h1>
+            <div class="user-info">
+                <button class="btn btn-secondary" onclick="goBack()">返回首页</button>
+                <span>欢迎您，<strong id="username"></strong></span>
+                <button class="btn btn-secondary" onclick="logout()">退出登录</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>📝 发布房源</h3>
+            <div id="message"></div>
+            <form id="publishForm">
+                <div class="form-group">
+                    <label for="title">房源标题</label>
+                    <input type="text" id="title" name="title" placeholder="如：精装修两室一厅 近地铁" required>
+                </div>
+                <div class="form-group">
+                    <label for="area">所属区域</label>
+                    <select id="area" name="area" required>
+                        <option value="">请选择区域</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="location">详细地址</label>
+                    <input type="text" id="location" name="location" placeholder="如：XX小区XX号楼XX单元XX室" required>
+                </div>
+                <div class="form-group">
+                    <label for="price">月租金（元）</label>
+                    <input type="number" id="price" name="price" placeholder="请输入月租金" min="1" required>
+                </div>
+                <div class="form-group">
+                    <label for="owner_phone">联系电话</label>
+                    <input type="tel" id="owner_phone" name="owner_phone" placeholder="请输入联系电话" required>
+                </div>
+                <div class="form-group">
+                    <label for="description">房源描述</label>
+                    <textarea id="description" name="description" placeholder="请描述房源情况、周边配套等"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>上传照片（最多5张）</label>
+                    <input type="file" id="images" name="images" multiple accept="image/*" onchange="previewImages()">
+                    <p class="hint">支持 jpg、png、gif 格式，单张图片不超过 5MB</p>
+                    <div id="imagePreview" class="image-preview"></div>
+                </div>
+                <button type="submit" class="btn btn-primary">发布房源</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/common.js"></script>
+    <script>
+        async function init() {
+            await checkLogin();
+            await loadAreas();
+        }
+
+        async function checkLogin() {
+            const result = await getSession();
+            if (!result.loggedIn) {
+                window.location.href = 'index.html';
+                return;
+            }
+            document.getElementById('username').textContent = result.user.username;
+        }
+
+        async function loadAreas() {
+            try {
+                const response = await fetch('/api/areas');
+                const data = await response.json();
+                
+                const select = document.getElementById('area');
+                if (data.success) {
+                    data.areas.forEach(area => {
+                        const option = document.createElement('option');
+                        option.value = area;
+                        option.textContent = area;
+                        select.appendChild(option);
+                    });
+                }
+            } catch (error) {
+                console.error('加载区域失败:', error);
+            }
+        }
+
+        function previewImages() {
+            const files = document.getElementById('images').files;
+            const preview = document.getElementById('imagePreview');
+            preview.innerHTML = '';
+            
+            if (files.length > 5) {
+                showMessage('最多只能上传5张图片', 'error');
+                document.getElementById('images').value = '';
+                return;
+            }
+            
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                if (!file.type.startsWith('image/')) {
+                    showMessage('请选择图片文件', 'error');
+                    continue;
+                }
+                
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.createElement('img');
+                    img.src = e.target.result;
+                    preview.appendChild(img);
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        document.getElementById('publishForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            formData.append('title', document.getElementById('title').value);
+            formData.append('area', document.getElementById('area').value);
+            formData.append('location', document.getElementById('location').value);
+            formData.append('price', document.getElementById('price').value);
+            formData.append('owner_phone', document.getElementById('owner_phone').value);
+            formData.append('description', document.getElementById('description').value);
+            
+            const files = document.getElementById('images').files;
+            for (let i = 0; i < files.length; i++) {
+                formData.append('images', files[i]);
+            }
+            
+            try {
+                const response = await fetch('/api/houses', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    showMessage(data.message, 'success');
+                    setTimeout(() => {
+                        window.location.href = 'user-home.html';
+                    }, 2000);
+                } else {
+                    showMessage(data.message, 'error');
+                }
+            } catch (error) {
+                showMessage('发布失败，请稍后重试', 'error');
+            }
+        });
+
+        function goBack() {
+            window.location.href = 'user-home.html';
+        }
+
+        init();
+    </script>
+</body>
+</html>

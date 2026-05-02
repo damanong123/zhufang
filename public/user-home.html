@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>租房系统 - 用户中心</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏠 租房系统</h1>
+            <div class="user-info">
+                <span>欢迎您，<strong id="username"></strong></span>
+                <button class="btn btn-secondary" onclick="logout()">退出登录</button>
+            </div>
+        </div>
+
+        <div class="welcome-section">
+            <h2>欢迎使用租房系统</h2>
+            <p>请选择您要进行的操作</p>
+        </div>
+
+        <div class="choice-container">
+            <div class="choice-card" onclick="goToRent()">
+                <div class="icon">🏠</div>
+                <h3>我要租房</h3>
+                <p>浏览所有房源，按区域筛选</p>
+            </div>
+            <div class="choice-card" onclick="goToPublish()">
+                <div class="icon">📝</div>
+                <h3>我要出租</h3>
+                <p>发布房源，等待管理员审核</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>📋 我的房源</h3>
+            <div id="myHouses" class="house-grid">
+                <div class="empty-state">
+                    <div class="icon">📋</div>
+                    <p>暂无房源</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/common.js"></script>
+    <script>
+        async function checkLogin() {
+            const result = await getSession();
+            if (!result.loggedIn || result.user.isAdmin) {
+                window.location.href = 'index.html';
+                return;
+            }
+            document.getElementById('username').textContent = result.user.username;
+            loadMyHouses();
+        }
+
+        async function loadMyHouses() {
+            try {
+                const response = await fetch('/api/my-houses');
+                const data = await response.json();
+                
+                const container = document.getElementById('myHouses');
+                if (data.success && data.houses.length > 0) {
+                    container.innerHTML = data.houses.map(house => `
+                        <div class="house-card">
+                            <div class="house-image">
+                                ${house.images ? 
+                                    `<img src="${house.images.split(',')[0]}" alt="${house.title}">` :
+                                    `<div class="placeholder">🏠</div>`
+                                }
+                            </div>
+                            <div class="house-content">
+                                <div class="house-title">${house.title}</div>
+                                <div class="house-price">${house.price} 元 <span>/月</span></div>
+                                <div class="house-info">
+                                    <span>📍 ${house.area}</span>
+                                </div>
+                                <span class="house-status status-${house.status}">
+                                    ${house.status === 'pending' ? '待审核' : 
+                                      house.status === 'approved' ? '已通过' : '已拒绝'}
+                                </span>
+                                ${house.is_rented ? `<span class="house-status status-rented">已出租</span>` : ''}
+                            </div>
+                        </div>
+                    `).join('');
+                }
+            } catch (error) {
+                console.error('加载房源失败:', error);
+            }
+        }
+
+        function goToRent() {
+            window.location.href = 'rent-houses.html';
+        }
+
+        function goToPublish() {
+            window.location.href = 'publish-house.html';
+        }
+
+        checkLogin();
+    </script>
+</body>
+</html>

@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>租房系统 - 管理后台</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔐 租房系统管理后台</h1>
+            <div class="user-info">
+                <span>管理员：<strong id="adminName"></strong></span>
+                <button class="btn btn-secondary" onclick="logout()">退出登录</button>
+            </div>
+        </div>
+
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card">
+                <div class="number" id="pendingCount">0</div>
+                <div class="label">待审核房源</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="approvedCount">0</div>
+                <div class="label">已通过房源</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="rejectedCount">0</div>
+                <div class="label">已拒绝房源</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="rentedCount">0</div>
+                <div class="label">已出租房源</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="userCount">0</div>
+                <div class="label">注册用户</div>
+            </div>
+        </div>
+
+        <div class="admin-tabs">
+            <button class="tab active" onclick="switchTab('pending')">待审核房源</button>
+            <button class="tab" onclick="switchTab('approved')">已通过房源</button>
+            <button class="tab" onclick="switchTab('rejected')">已拒绝房源</button>
+            <button class="tab" onclick="switchTab('all')">全部房源</button>
+        </div>
+
+        <div id="message"></div>
+
+        <div id="housesTable">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>房源标题</th>
+                        <th>区域</th>
+                        <th>租金</th>
+                        <th>房主电话</th>
+                        <th>发布人</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="housesBody">
+                    <tr>
+                        <td colspan="8" style="text-align: center;">加载中...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="detailModal" class="modal">
+        <div class="modal-content" style="max-width: 700px;">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h3 id="modalTitle">房源详情</h3>
+            <div id="modalContent"></div>
+        </div>
+    </div>
+
+    <script src="js/common.js"></script>
+    <script>
+        let currentTab = 'pending';
+
+        async function init() {
+            await checkLogin();
+            await loadStats();
+            loadHouses();
+        }
+
+        async function checkLogin() {
+            const result = await getSession();
+            if (!result.loggedIn || !result.user.isAdmin) {
+                window.location.href = 'admin-login.html';
+                return;
+            }
+            document.getElementById('adminName').textContent = result.user.username;
+        }
+
+        async function loadStats() {
+            try {
+                const response = await fetch('/api/admin/stats');
+                const data = await response.json();
+                
+                if (data.success) {
+                    const stats = data.stats;
+                    document.getElementById('pendingCount').textContent = stats.pending_count;
+                    document.getElementById('approvedCount').textContent = stats.approved_count;
+                    document.getElementById('rejectedCount').textContent = stats.rejected_count;
+                    document.getElementById('rentedCount').textContent = stats.rented_count;
+                    document.getElementById('userCount').textContent = stats.user_count;
+                }
+            } catch (error) {
+                console.error('加载统计失败:', error);
+            }
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.admin-tabs .tab').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+            loadHouses();
+        }
+
+        async function loadHouses() {
+            let url = '/api/admin/houses';
+            if (currentTab !== 'all') {
+                url += `?status=${currentTab}`;
+            }
+            
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                const tbody = document.getElementById('housesBody');
+                if (data.success && data.houses.length > 0) {
+                    tbody.innerHTML = data.houses.map(house => `
+                        <tr>
+                            <td>${house.id}</td>
+                            <td><a href="#" onclick="viewHouse(${house.id}); return false;">${house.title}</a></td>
+                            <td>${house.area}</td>
+                            <td>${house.price} 元/月</td>
+                            <td>${house.owner_phone}</td>
+                            <td>${house.owner_name || '-'}</td>
+                            <td>
+                                <span class="house-status status-${house.status}">
+                                    ${house.status === 'pending' ? '待审核' : 
+                                      house.status === 'approved' ? '已通过' : '已拒绝'}
+                                </span>
+                                ${house.is_rented ? '<span class="house-status status-rented">已出租</span>' : ''}
+                            </td>
+                            <td>
+                                <div class="action-btns">
+                                    <button class="btn btn-primary" onclick="viewHouse(${house.id})">查看</button>
+                                    ${house.status === 'pending' ? `
+                                        <button class="btn btn-success" onclick="approveHouse(${house.id})">通过</button>
+                                        <button class="btn btn-danger" onclick="rejectHouse(${house.id})">拒绝</button>
+                                    ` : ''}
+                                    ${house.status === 'approved' ? `
+                                        <button class="btn ${house.is_rented ? 'btn-warning' : 'btn-success'}" onclick="toggleRented(${house.id}, ${house.is_rented ? 0 : 1})">
+                                            ${house.is_rented ? '标记未出租' : '标记已出租'}
+                                        </button>
+                                    ` : ''}
+                                </div>
+                            </td>
+                        </tr>
+                    `).join('');
+                } else {
+                    tbody.innerHTML = `<tr><td colspan="8" style="text-align: center;">暂无数据</td></tr>`;
+                }
+            } catch (error) {
+                console.error('加载房源失败:', error);
+                showMessage('加载房源失败', 'error');
+            }
+        }
+
+        async function viewHouse(id) {
+            try {
+                const response = await fetch(`/api/houses/${id}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    const house = data.house;
+                    document.getElementById('modalTitle').textContent = house.title;
+                    
+                    let galleryHtml = '';
+                    if (house.images) {
+                        galleryHtml = '<div class="gallery">';
+                        house.images.split(',').forEach(img => {
+                            galleryHtml += `<img src="${img}" alt="房源图片">`;
+                        });
+                        galleryHtml += '</div>';
+                    }
+                    
+                    document.getElementById('modalContent').innerHTML = `
+                        <div class="house-detail">
+                            <div class="price">${house.price} 元<span>/月</span></div>
+                            ${galleryHtml}
+                            <div class="info-row">
+                                <span class="label">区域：</span>
+                                <span>${house.area}</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="label">地址：</span>
+                                <span>${house.location}</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="label">联系电话：</span>
+                                <span>${house.owner_phone}</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="label">审核状态：</span>
+                                <span class="house-status status-${house.status}">
+                                    ${house.status === 'pending' ? '待审核' : 
+                                      house.status === 'approved' ? '已通过' : '已拒绝'}
+                                </span>
+                            </div>
+                            <div class="info-row">
+                                <span class="label">出租状态：</span>
+                                <span>${house.is_rented ? '已出租' : '未出租'}</span>
+                            </div>
+                            ${house.description ? `
+                            <div class="info-row" style="flex-direction: column; gap: 10px;">
+                                <span class="label">房源描述：</span>
+                                <span>${house.description}</span>
+                            </div>
+                            ` : ''}
+                        </div>
+                    `;
+                    document.getElementById('detailModal').classList.add('show');
+                }
+            } catch (error) {
+                console.error('加载房源详情失败:', error);
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('detailModal').classList.remove('show');
+        }
+
+        async function approveHouse(id) {
+            if (!confirm('确定要通过该房源审核吗？')) return;
+            
+            try {
+                const response = await fetch(`/api/admin/houses/${id}/approve`, {
+                    method: 'PUT'
+                });
+                const data = await response.json();
+                
+                if (data.success) {
+                    showMessage(data.message, 'success');
+                    loadStats();
+                    loadHouses();
+                } else {
+                    showMessage(data.message, 'error');
+                }
+            } catch (error) {
+                showMessage('操作失败', 'error');
+            }
+        }
+
+        async function rejectHouse(id) {
+            if (!confirm('确定要拒绝该房源吗？')) return;
+            
+            try {
+                const response = await fetch(`/api/admin/houses/${id}/reject`, {
+                    method: 'PUT'
+                });
+                const data = await response.json();
+                
+                if (data.success) {
+                    showMessage(data.message, 'success');
+                    loadStats();
+                    loadHouses();
+                } else {
+                    showMessage(data.message, 'error');
+                }
+            } catch (error) {
+                showMessage('操作失败', 'error');
+            }
+        }
+
+        async function toggleRented(id, isRented) {
+            const action = isRented ? '标记已出租' : '标记未出租';
+            if (!confirm(`确定要${action}吗？`)) return;
+            
+            try {
+                const response = await fetch(`/api/admin/houses/${id}/rented`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ is_rented: isRented })
+                });
+                const data = await response.json();
+                
+                if (data.success) {
+                    showMessage(data.message, 'success');
+                    loadStats();
+                    loadHouses();
+                } else {
+                    showMessage(data.message, 'error');
+                }
+            } catch (error) {
+                showMessage('操作失败', 'error');
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
