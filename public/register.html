@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>租房系统 - 用户注册</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="login-container">
+        <h2>🏠 用户注册</h2>
+        <div id="message"></div>
+        <form id="registerForm">
+            <div class="form-group">
+                <label for="username">用户名</label>
+                <input type="text" id="username" name="username" placeholder="请输入用户名" required>
+            </div>
+            <div class="form-group">
+                <label for="password">密码</label>
+                <input type="password" id="password" name="password" placeholder="请输入密码" required>
+            </div>
+            <div class="form-group">
+                <label for="confirmPassword">确认密码</label>
+                <input type="password" id="confirmPassword" name="confirmPassword" placeholder="请再次输入密码" required>
+            </div>
+            <div class="form-group">
+                <label for="phone">联系电话</label>
+                <input type="text" id="phone" name="phone" placeholder="请输入联系电话" oninput="validatePhone(this)">
+                <p class="hint" id="phoneHint">请输入11位数字的手机号码</p>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">注册</button>
+        </form>
+        <div class="switch-link">
+            <p>已有账号？<a href="index.html">立即登录</a></p>
+        </div>
+    </div>
+
+    <script src="js/common.js"></script>
+    <script>
+        function validatePhone(input) {
+            const value = input.value;
+            const phoneHint = document.getElementById('phoneHint');
+            
+            if (value === '') {
+                phoneHint.textContent = '请输入11位数字的手机号码';
+                phoneHint.style.color = '#666';
+                input.style.borderColor = '#e0e0e0';
+                return;
+            }
+            
+            if (!/^\d*$/.test(value)) {
+                input.value = value.replace(/[^\d]/g, '');
+                phoneHint.textContent = '手机号只能输入数字';
+                phoneHint.style.color = '#dc3545';
+                input.style.borderColor = '#dc3545';
+                return;
+            }
+            
+            if (value.length !== 11) {
+                phoneHint.textContent = '请输入11位数字的手机号码';
+                phoneHint.style.color = '#ffc107';
+                input.style.borderColor = '#e0e0e0';
+            } else {
+                phoneHint.textContent = '✓ 手机号格式正确';
+                phoneHint.style.color = '#28a745';
+                input.style.borderColor = '#28a745';
+            }
+        }
+
+        document.getElementById('registerForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const confirmPassword = document.getElementById('confirmPassword').value;
+            const phone = document.getElementById('phone').value;
+            
+            if (password !== confirmPassword) {
+                showMessage('两次输入的密码不一致', 'error');
+                return;
+            }
+            
+            if (phone && !/^\d{11}$/.test(phone)) {
+                showMessage('请输入11位数字的手机号码', 'error');
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/user/register', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ username, password, phone })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    showMessage(data.message, 'success');
+                    setTimeout(() => {
+                        window.location.href = 'index.html';
+                    }, 1500);
+                } else {
+                    showMessage(data.message, 'error');
+                }
+            } catch (error) {
+                showMessage('注册失败，请稍后重试', 'error');
+            }
+        });
+    </script>
+</body>
+</html>

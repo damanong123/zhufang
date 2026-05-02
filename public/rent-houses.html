@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>租房系统 - 浏览房源</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏠 租房系统</h1>
+            <div class="user-info">
+                <button class="btn btn-info" onclick="goBack()">返回首页</button>
+                <span>欢迎您，<strong id="username"></strong></span>
+                <button class="btn btn-danger-outline" onclick="logout()">退出登录</button>
+            </div>
+        </div>
+
+        <div class="filter-section">
+            <label>选择区域：</label>
+            <select id="areaFilter" onchange="loadHouses()">
+                <option value="">全部区域</option>
+            </select>
+        </div>
+
+        <div id="housesContainer" class="house-grid">
+            <div class="empty-state">
+                <div class="icon">🏠</div>
+                <p>正在加载房源...</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="detailModal" class="modal">
+        <div class="modal-content" style="max-width: 700px;">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h3 id="modalTitle">房源详情</h3>
+            <div id="modalContent"></div>
+        </div>
+    </div>
+
+    <script src="js/common.js"></script>
+    <script>
+        async function init() {
+            await checkLogin();
+            await loadAreas();
+            loadHouses();
+        }
+
+        async function checkLogin() {
+            const result = await getSession();
+            if (!result.loggedIn) {
+                window.location.href = 'index.html';
+                return;
+            }
+            document.getElementById('username').textContent = result.user.username;
+        }
+
+        async function loadAreas() {
+            try {
+                const response = await fetch('/api/areas');
+                const data = await response.json();
+                
+                const select = document.getElementById('areaFilter');
+                if (data.success) {
+                    data.areas.forEach(area => {
+                        const option = document.createElement('option');
+                        option.value = area;
+                        option.textContent = area;
+                        select.appendChild(option);
+                    });
+                }
+            } catch (error) {
+                console.error('加载区域失败:', error);
+            }
+        }
+
+        async function loadHouses() {
+            const area = document.getElementById('areaFilter').value;
+            let url = '/api/houses';
+            if (area) {
+                url += `?area=${encodeURIComponent(area)}`;
+            }
+            
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                const container = document.getElementById('housesContainer');
+                if (data.success && data.houses.length > 0) {
+                    container.innerHTML = data.houses.map(house => `
+                        <div class="house-card" onclick="viewHouse(${house.id})" style="cursor: pointer;">
+                            ${house.is_rented ? '<div class="rented-badge">已出租</div>' : ''}
+                            <div class="house-image">
+                                ${house.images ? 
+                                    `<img src="${house.images.split(',')[0]}" alt="${house.title}">` :
+                                    `<div class="placeholder">🏠</div>`
+                                }
+                            </div>
+                            <div class="house-content">
+                                <div class="house-title">${house.title}</div>
+                                <div class="house-price">${house.price} 元 <span>/月</span></div>
+                                <div class="house-info">
+                                    <span>📍 ${house.area}</span>
+                                    <span>📞 ${house.owner_phone}</span>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    container.innerHTML = `
+                        <div class="empty-state">
+                            <div class="icon">🏠</div>
+                            <p>暂无房源</p>
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                console.error('加载房源失败:', error);
+            }
+        }
+
+        async function viewHouse(id) {
+            try {
+                const response = await fetch(`/api/houses/${id}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    const house = data.house;
+                    document.getElementById('modalTitle').textContent = house.title;
+                    
+                    let galleryHtml = '';
+                    if (house.images) {
+                        galleryHtml = '<div class="gallery">';
+                        house.images.split(',').forEach(img => {
+                            galleryHtml += `<img src="${img}" alt="房源图片">`;
+                        });
+                        galleryHtml += '</div>';
+                    }
+                    
+                    document.getElementById('modalContent').innerHTML = `
+                        <div class="house-detail">
+                            <div class="price">${house.price} 元<span>/月</span></div>
+                            ${galleryHtml}
+                            <div class="info-row">
+                                <span class="label">区域：</span>
+                                <span>${house.area}</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="label">地址：</span>
+                                <span>${house.location}</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="label">联系电话：</span>
+                                <span>${house.owner_phone}</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="label">状态：</span>
+                                <span>${house.is_rented ? '已出租' : '可租'}</span>
+                            </div>
+                            ${house.description ? `
+                            <div class="info-row" style="flex-direction: column; gap: 10px;">
+                                <span class="label">房源描述：</span>
+                                <span>${house.description}</span>
+                            </div>
+                            ` : ''}
+                        </div>
+                    `;
+                    document.getElementById('detailModal').classList.add('show');
+                }
+            } catch (error) {
+                console.error('加载房源详情失败:', error);
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('detailModal').classList.remove('show');
+        }
+
+        function goBack() {
+            window.location.href = 'user-home.html';
+        }
+
+        init();
+    </script>
+</body>
+</html>
